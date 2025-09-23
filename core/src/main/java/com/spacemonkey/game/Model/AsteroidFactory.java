@@ -65,17 +65,17 @@ public class AsteroidFactory {
         float size;
 
         if (type.equalsIgnoreCase("Normal")) {
-            asteroid = new Asteroid("textures/asteroid.png",300.0f);
+            asteroid = new NormalAsteroid();
             size = 30.0f;
         } else if (type.equalsIgnoreCase("Frize")) {
-            asteroid = new Asteroid("textures/asteroid_frize.png", 600.0f);
+            asteroid = new FrizeAsteroid();
             size = 100.0f;
         } else if (type.equalsIgnoreCase("Fire")) {
-            asteroid = new Asteroid("textures/asteroid_fire.png", 800.0f);
+            asteroid = new FireAsteroid();
             size = 120.0f;
         } else {
 
-            asteroid = new Asteroid("textures/asteroid.png", 300.0f);
+            asteroid = new NormalAsteroid();
             size = 30.0f;
         }
 
@@ -108,7 +108,7 @@ public class AsteroidFactory {
         float rotationSpeed = MathUtils.random(-2.0f, 2.0f);
 
 
-        asteroid.size = size;
+
         asteroid.setPosition(position);
         asteroid.setVelocity(direction);
         asteroid.setRotationSpeed(rotationSpeed);

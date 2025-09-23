@@ -8,23 +8,28 @@ import com.badlogic.gdx.math.Vector2;
 import com.spacemonkey.game.View.GameRenderer;
 
 
-public class Asteroid {
+public abstract class Asteroid {
     public Vector2 position;
     private Vector2 velocity;
     private float rotationSpeed;
     private float rotation;
-    public float size;
+    private float size;
     private Texture asteroidTexture;
     private float accelaration;
 
-    public Asteroid(String Type, float accelaration) {
+    public Asteroid(String Type, float accelaration, float size) {
         this.position = new Vector2();
         this.velocity = new Vector2();
         this.rotationSpeed = 0.0f;
         this.rotation = 0.0f;
-        this.size = 0.0f;
+        this.size = size;
         this.accelaration = accelaration;
         asteroidTexture = new Texture(Gdx.files.internal(Type));
+    }
+
+    public float getSize()
+    {
+        return size;
     }
 
     public Vector2 getPosition() {
@@ -49,7 +54,7 @@ public class Asteroid {
     }
 
     public void draw(GameRenderer renderer) {
-        //
+
         renderer.renderAdvance(
             asteroidTexture,
             position.x - size/2,

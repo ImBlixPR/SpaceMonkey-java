@@ -16,13 +16,23 @@ import com.badlogic.gdx.utils.viewport.FitViewport;
 import com.badlogic.gdx.utils.viewport.Viewport;
 import com.spacemonkey.game.Model.*;
 import com.spacemonkey.game.Controller.Controller;
+import com.spacemonkey.game.Observer.GameSubject;
 import com.spacemonkey.game.View.GameRenderer;
+import com.spacemonkey.game.View.HUD;
 
-public class Game {
+import java.util.*;
+import java.util.stream.Collectors;
+
+
+public class Game extends GameSubject {
     public static final float WORLD_WIDTH = 1280;
     public static final float WORLD_HEIGHT = 720;
 
     private Texture bgTexture;
+
+    private PlayerDAO playerDAO;
+    private int playerId;
+    private boolean scoreSubmitted = false;
 
     private SpriteBatch batch;
     private ShapeRenderer shapeRenderer;
@@ -46,23 +56,24 @@ public class Game {
     private Ship ship;
     private Controller controller;
 
+    private HUD hud;
+
     private float pulseTimer = 0.0f;
     private float prevCooldownPercentage = 1.0f;
 
     private AsteroidFactory asteroidFactory;
     private static final int MAX_ASTEROIDS = 60;
-    private static final float ASTEROID_SPAWN_TIMER_MAX = 1.0f;
-    private float asteroidSpawnTimer = 0.0f;
     private Array<Asteroid> asteroids;
+    private Thread asteroidSpawnerThread;
+    private Runnable asteroidSpawnerRunnable;
 
     private FruitFactory fruitFactory;
     private static final int WIN_FRUIT_NUMBER = 30;
     private static final int MAX_FRUIT = 6;
-    private static final float FRUIT_SPAWN_TIMER_MAX = 1.0f;
-    private float fruitSpawnTimer = 0.0f;
     private Array<Fruit> fruitPool;
-    private int activeFruitCount = 0;
     private int collectedFruit = 0;
+    private Thread fruitSpawnerThread;
+    private Runnable fruitSpawnerRunnable;
 
     private float ui_sizeWidth = 300;
     private float ui_sizeHeight = 150;
@@ -73,11 +84,35 @@ public class Game {
     private static final float KEY_DISPLAY_ALPHA = 0.8f;
     private static final float KEY_ICON_SIZE = 25.0f;
 
+    private int generateUniquePlayerId(List<Player> existingPlayers) {
+        Random random = new Random();
+        int id;
+        Set<Integer> usedIds = existingPlayers.stream()
+            .map(Player::getPlayerId)
+            .collect(Collectors.toSet());
+
+        do {
+            id = 100 + random.nextInt(900);
+        } while (usedIds.contains(id));
+
+        return id;
+    }
+
     public Game() {
         this.asteroids = new Array<>(MAX_ASTEROIDS);
         this.fruitPool = new Array<>(MAX_FRUIT + 5);
         this.startPos = new Vector2(WORLD_WIDTH / 2 - ui_sizeHeight, WORLD_HEIGHT / 2 - 130);
         this.exitPos = new Vector2(WORLD_WIDTH / 2 - ui_sizeHeight, WORLD_HEIGHT / 2 - 300);
+
+
+        this.playerDAO = new PlayerDaoImp();
+
+
+        this.playerId = generateUniquePlayerId(this.playerDAO.getAllPlayers());
+    }
+
+    public Array<Fruit> getFruitPool(){
+        return fruitPool;
     }
 
     public void create() {
@@ -101,7 +136,59 @@ public class Game {
         ship = new Ship();
         controller = new Controller(ship);
 
+
+        this.hud = new HUD(this.font);
+        this.addObserver(this.hud);
+
+        if (fruitSpawnerThread != null && fruitSpawnerThread.isAlive()) {
+            ((FruitSpawnerRunnable)fruitSpawnerRunnable).stop();
+            fruitSpawnerThread.interrupt();
+        }
+
+        fruitSpawnerRunnable = new FruitSpawnerRunnable(this);
+        fruitSpawnerThread = new Thread(fruitSpawnerRunnable);
+        fruitSpawnerThread.start();
+
+        if (asteroidSpawnerThread != null && asteroidSpawnerThread.isAlive()) {
+            ((AsteroidSpawnerRunnable)asteroidSpawnerRunnable).stop();
+            asteroidSpawnerThread.interrupt();
+        }
+
+        asteroidSpawnerRunnable = new AsteroidSpawnerRunnable(this);
+        asteroidSpawnerThread = new Thread(asteroidSpawnerRunnable);
+        asteroidSpawnerThread.start();
+
+
         init();
+    }
+
+    private void savePlayerScore() {
+        if (!scoreSubmitted) {
+            float score = (float) timePass;
+            Player player = new Player(score, playerId);
+
+
+            Player existingPlayer = playerDAO.getPlayer(playerId);
+
+            if (existingPlayer != null) {
+
+                if (score > existingPlayer.getScore()) {
+                    playerDAO.updatePlayer(player);
+                }
+            } else {
+
+                playerDAO.addNewPlayer(player);
+            }
+
+            scoreSubmitted = true;
+        }
+    }
+
+    private void resetScoreSubmission() {
+        scoreSubmitted = false;
+    }
+    public boolean isRunning() {
+        return running && !gameOver;
     }
 
     public boolean init() {
@@ -116,8 +203,21 @@ public class Game {
         ship.reset();
         gameOver = false;
         collectedFruit = 0;
-        activeFruitCount = 0;
+        fruitPool.clear();
         asteroids.clear();
+        resetScoreSubmission();
+
+        if (fruitSpawnerThread == null || !fruitSpawnerThread.isAlive()) {
+            fruitSpawnerRunnable = new FruitSpawnerRunnable(this);
+            fruitSpawnerThread = new Thread(fruitSpawnerRunnable);
+            fruitSpawnerThread.start();
+        }
+
+        if (asteroidSpawnerThread == null || !asteroidSpawnerThread.isAlive()) {
+            asteroidSpawnerRunnable = new AsteroidSpawnerRunnable(this);
+            asteroidSpawnerThread = new Thread(asteroidSpawnerRunnable);
+            asteroidSpawnerThread.start();
+        }
 
         return true;
     }
@@ -135,6 +235,27 @@ public class Game {
         } else {
             runGame(delta);
         }
+    }
+
+    private void displayHighScores() {
+        List<Player> topPlayers = playerDAO.getAllPlayers();
+
+
+
+        topPlayers.sort(Comparator.comparing(Player::getScore));
+        font.draw(batch, "=== High Scores ===", 10, 700);
+
+        int y = 675;
+        int place = 1;
+        for (Player player : topPlayers) {
+            String formattedScore = String.format("%.2f", player.getScore());
+
+            font.draw(batch, place + "-" + "Player ID: " + player.getPlayerId() + " || Score: " + formattedScore, 10, y);
+            y -= 30;
+            place++;
+        }
+
+
     }
 
     private void renderMenu(float delta) {
@@ -171,6 +292,8 @@ public class Game {
         }
         batch.draw(exitTexture, exitPos.x, exitPos.y, ui_sizeWidth * exitScale, ui_sizeHeight * exitScale);
 
+
+        displayHighScores();
         batch.end();
     }
 
@@ -194,6 +317,8 @@ public class Game {
         batch.begin();
         renderer.render(bgTexture, 0.0f, 0.0f, WORLD_WIDTH, WORLD_HEIGHT);
         if (gameOver) {
+
+            savePlayerScore();
             float messageWidth = 400;
             float messageHeight = 200;
             float centerX = WORLD_WIDTH / 2;
@@ -211,11 +336,16 @@ public class Game {
                 init();
             }
 
+            this.hud.draw(this.batch);
+            displayHighScores();
             batch.end();
+
             return;
         }
 
         if (collectedFruit >= WIN_FRUIT_NUMBER) {
+
+            savePlayerScore();
             float messageWidth = 400;
             float messageHeight = 200;
             float centerX = WORLD_WIDTH / 2;
@@ -233,6 +363,7 @@ public class Game {
                 init();
             }
 
+            displayHighScores();
             batch.end();
             return;
         }
@@ -242,11 +373,22 @@ public class Game {
             pulseTimer = 0.0f;
         }
 
+
         drawKeyInstructions();
         controller.updateDash(delta);
         updateAsteroids(delta);
-        updateFruits(delta);
+        updateAsteroids(delta);
+        updateFruits();
         drawDashEffect();
+        ship.applyAbility(delta);
+        String formattedAbilityTimePass = String.format("%.2f", ship.getAbiTime());
+
+        font.draw(batch, "ability time pass: " + formattedAbilityTimePass, 800, 700);
+        String formattedTimePass = String.format("%.2f", timePass);
+
+        font.draw(batch, "time pass: " + formattedTimePass, 1050, 700);
+
+
 
         if (!controller.isInvulnerable() || (int)(controller.getInvulnerabilityTimer() * 10.0f) % 2 == 0) {
             ship.drawShip(batch);
@@ -461,8 +603,17 @@ public class Game {
 
         Color fillColor;
         if (controller.isDashReady()) {
-            fillColor = new Color(0.0f, 1.0f, 0.4f, 1.0f);
-        } else {
+
+            if(ship.getAbility().equalsIgnoreCase("speed"))
+            {
+                fillColor = new Color(1.0f, 0.6f, 0.0f, 1.0f);
+            }
+            else{
+                fillColor = new Color(0.0f, 1.0f, 0.4f, 1.0f);
+            }
+
+        }
+        else {
             fillColor = new Color(
                 MathUtils.lerp(1.0f, 0.0f, prevCooldownPercentage),
                 MathUtils.lerp(0.5f, 1.0f, prevCooldownPercentage),
@@ -470,6 +621,7 @@ public class Game {
                 1.0f
             );
         }
+
 
         shapeRenderer.setColor(fillColor);
         shapeRenderer.rect(padding, padding, barWidth * prevCooldownPercentage, barHeight);
@@ -490,70 +642,74 @@ public class Game {
     }
 
     private void updateAsteroids(float delta) {
-        asteroidSpawnTimer -= delta;
-        if (asteroidSpawnTimer <= 0.0f) {
-            spawnAsteroid();
-            asteroidSpawnTimer = ASTEROID_SPAWN_TIMER_MAX;
-        }
+
 
         float playerRadius = ship.getRadius();
 
         for (int i = asteroids.size - 1; i >= 0; i--) {
-            asteroids.get(i).update(delta);
+            synchronized (this) {
+                asteroids.get(i).update(delta);
 
-            if (!controller.isInvulnerable() && !gameOver) {
-                float asteroidRadius = asteroids.get(i).size / 2.0f;
-                if (checkCollision(ship.getPosition(), playerRadius, asteroids.get(i).getPosition(), asteroidRadius)) {
-                    playerTakeDamage();
+                if (!controller.isInvulnerable() && !gameOver) {
+                    float asteroidRadius = asteroids.get(i).getSize() / 2.0f;
+                    if (checkCollision(ship.getPosition(), playerRadius, asteroids.get(i).getPosition(), asteroidRadius)) {
+                        playerTakeDamage();
+                    }
                 }
-            }
 
-            if (isAsteroidOutOfBounds(asteroids.get(i))) {
-                asteroids.removeIndex(i);
-                continue;
-            }
+                if (isAsteroidOutOfBounds(asteroids.get(i))) {
+                    asteroids.removeIndex(i);
+                    continue;
+                }
 
-            asteroids.get(i).draw(renderer);
+                asteroids.get(i).draw(renderer);
+            }
         }
     }
+    public boolean isGameOver()
+    {
+        return gameOver;
+    }
 
-    private void updateFruits(float delta) {
-        fruitSpawnTimer -= delta;
-        if (activeFruitCount < MAX_FRUIT && fruitSpawnTimer <= 0.0f) {
-            spawnFruit();
-            fruitSpawnTimer = FRUIT_SPAWN_TIMER_MAX;
-        }
+    private void updateFruits() {
+
+
 
         float playerRadius = ship.getRadius();
 
         for (int i = fruitPool.size - 1; i >= 0; i--) {
-            if (!controller.isInvulnerable() && !gameOver) {
-                if (checkCollision(ship.getPosition(), playerRadius, fruitPool.get(i).getPosition(), fruitPool.get(i).size / 2.0f)) {
-                    int value = fruitPool.get(i).getValuse();
-                    fruitPool.removeIndex(i);
-                    activeFruitCount--;
-                    collectedFruit += value;
-                    continue;
+            synchronized (this) {
+                if (!controller.isInvulnerable() && !gameOver) {
+                    if (checkCollision(ship.getPosition(), playerRadius, fruitPool.get(i).getPosition(), fruitPool.get(i).size / 2.0f)) {
+                        if (fruitPool.get(i).getType().equalsIgnoreCase("speed")) {
+                            ship.setAbility("speed");
+                        }
+                        int value = fruitPool.get(i).getValuse();
+                        fruitPool.removeIndex(i);
+                        collectedFruit += value;
+                        notifyFruitCollected(this.collectedFruit);
+                        continue;
+                    }
                 }
-            }
 
-            fruitPool.get(i).draw(renderer);
+
+                fruitPool.get(i).draw(renderer);
+            }
         }
     }
 
-    private void spawnAsteroid() {
+    public void spawnAsteroid() {
         if(asteroids.size < MAX_ASTEROIDS) {
             asteroids.add(asteroidFactory.CreateAstroid(timePass, WORLD_WIDTH, WORLD_HEIGHT));
         }
     }
 
-    private void spawnFruit() {
+    public synchronized void spawnFruit() {
         fruitPool.add(fruitFactory.CreateFruit(timePass, WORLD_WIDTH, WORLD_HEIGHT, ship));
-        activeFruitCount++;
     }
 
     private boolean isAsteroidOutOfBounds(Asteroid asteroid) {
-        float padding = asteroid.size;
+        float padding = asteroid.getSize();
         Vector2 pos = asteroid.getPosition();
 
         return (pos.x < -padding || pos.x > WORLD_WIDTH + padding ||
@@ -576,13 +732,17 @@ public class Game {
     private void playerTakeDamage() {
         if (!controller.isInvulnerable()) {
             ship.takeDamage();
-            controller.setInvulnerable(true, 2);
+            controller.setInvulnerable(true, 2.0F);
+
+            notifyPlayerDamaged(ship.getHealth());
 
             if (ship.getHealth() <= 0) {
                 gameOver = true;
+                notifyPlayerDied();
             }
         }
     }
+
 
     private float smootherLerp(float start, float end, float t) {
         t = t * t * t * (t * (t * 6 - 15) + 10);
@@ -602,6 +762,17 @@ public class Game {
         exitTexture.dispose();
         spaceMonkeyBanerTexture.dispose();
 
+
+        if (fruitSpawnerThread != null && fruitSpawnerThread.isAlive()) {
+            fruitSpawnerThread.stop();
+            fruitSpawnerThread.interrupt();
+        }
+
+        if (asteroidSpawnerThread != null && asteroidSpawnerThread.isAlive()) {
+            asteroidSpawnerThread.stop();
+            asteroidSpawnerThread.interrupt();
+        }
+
         ship.dispose();
 
         for (Fruit fruit : fruitPool) {
@@ -619,7 +790,6 @@ public class Game {
         timePass = 0.0;
         asteroids.clear();
         fruitPool.clear();
-        activeFruitCount = 0;
         collectedFruit = 0;
     }
 

@@ -9,29 +9,74 @@ import com.badlogic.gdx.math.Vector2;
 
 public class Ship {
 
-    private static final float MAX_SPEED = 600.0f;
-    private static final float ACCELERATION = 800.0f;
-    private static final float DECELERATION = 400.0f;
+    public static final float MAX_SPEED = 600.0f;
     public static final float WORLD_WIDTH = 1280;
     public static final float WORLD_HEIGHT = 720;
 
-    // Ship properties
+
     private Vector2 position;
     private Vector2 velocity;
     private float width = 100.0f;
     private float height = 100.0f;
     private Texture shipTexture;
+    private MovementStrategy movementStrategy;
 
-    // Health system
+
     private static final int MAX_HEALTH = 6;
     private int health = MAX_HEALTH;
     private HealthBar healthBar;
+    private String ability;
 
+
+    private float abiTime = 0.0f;
     public Ship() {
         this.position = new Vector2(100.0f, 100.0f);
         this.velocity = new Vector2(0.0f, 0.0f);
         shipTexture = new Texture(Gdx.files.internal("textures/monkeySpaceShip.png"));
         healthBar = new HealthBar(MAX_HEALTH, WORLD_HEIGHT);
+        this.movementStrategy = new FastMovement();
+        ability = "none";
+    }
+
+    public void setMovenentStrategy(MovementStrategy movementStrategy) {
+        this.movementStrategy = movementStrategy;
+    }
+
+    public void setAbility(String ability) {
+        this.ability = ability;
+        if(ability.equalsIgnoreCase("none"))
+        {
+            abiTime = 0.0f;
+        } else if (ability.equalsIgnoreCase("speed")) {
+            abiTime = 300.0f;
+        }
+    }
+
+    public String getAbility() {
+        return ability;
+    }
+
+    public void applyAbility(float dt)
+    {
+
+        if(abiTime > 0.0f)
+        {
+            abiTime--;
+        }
+        else {
+            ability = "none";
+        }
+        if (ability.equalsIgnoreCase("speed"))
+        {
+            setMovementStrategy(new FastMovement());
+        }
+        else {
+            setMovementStrategy(new NormalMovement());
+        }
+    }
+
+    public float getAbiTime() {
+        return abiTime;
     }
 
     public Vector2 getPosition() {
@@ -62,13 +107,17 @@ public class Ship {
         return MAX_SPEED;
     }
 
+    public void setMovementStrategy(MovementStrategy strategy) {
+        this.movementStrategy = strategy;
+    }
+
     public int getHealth() {
         return health;
     }
 
     public void setHealth(int health) {
         this.health = health;
-        // Update health bar display
+
         for (int i = 0; i < MAX_HEALTH; i++) {
             healthBar.lifeCountActive[i] = (i < health);
         }
@@ -80,7 +129,7 @@ public class Ship {
 
     public void takeDamage() {
         health--;
-        // Update health bar
+
         if (health >= 0) {
             healthBar.lifeCountActive[health] = false;
         }
@@ -90,7 +139,8 @@ public class Ship {
         position.set(100.0f, 100.0f);
         velocity.set(0.0f, 0.0f);
         health = MAX_HEALTH;
-        // Reset health bar
+        ability = "none";
+
         for (int i = 0; i < MAX_HEALTH; i++) {
             healthBar.lifeCountActive[i] = true;
         }
@@ -110,43 +160,15 @@ public class Ship {
     }
 
     public void updateMovement(Vector2 inputDirection, float delta) {
-        if (inputDirection.len() > 0.0f) {
-            inputDirection.nor();
-            velocity.add(
-                inputDirection.x * ACCELERATION * delta,
-                inputDirection.y * ACCELERATION * delta
-            );
 
-            // Clamp velocity to maximum speed
-            if (velocity.len() > MAX_SPEED) {
-                velocity.nor().scl(MAX_SPEED);
-            }
-        } else {
-            // Decelerate when no input
-            if (velocity.len() > 0.0f) {
-                Vector2 deceleration = new Vector2(velocity).nor().scl(DECELERATION * delta);
+        movementStrategy.move(this, inputDirection, delta);
 
-                // Make sure we don't overshoot zero
-                if (deceleration.len() > velocity.len()) {
-                    velocity.set(0, 0);
-                } else {
-                    velocity.sub(deceleration);
-                }
-            }
-        }
 
-        // Update position based on velocity
-        position.add(
-            velocity.x * delta,
-            velocity.y * delta
-        );
-
-        // Keep the ship within screen bounds
         clampPositionToScreen();
     }
 
     private void clampPositionToScreen() {
-        // Wrap around screen edges
+
         if (position.x < -width)
             position.x = WORLD_WIDTH;
         if (position.y < -height)
@@ -161,7 +183,7 @@ public class Ship {
         shipTexture.dispose();
     }
 
-    // Health bar class definition
+
     public class HealthBar {
         private Vector2 position;
         private float width = 200.0f;
@@ -181,7 +203,7 @@ public class Ship {
         }
 
         public void draw(SpriteBatch batch, ShapeRenderer shapeRenderer, int playerHealth) {
-            // Draw health units
+
             float healthWidth = (width - 40.0f) / max_health;
             float healthHeight = height - 10.0f;
 
@@ -203,7 +225,7 @@ public class Ship {
             shapeRenderer.end();
             batch.begin();
 
-            // Draw health bar background
+
             batch.draw(
                 healthbarTexture,
                 position.x,

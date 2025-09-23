@@ -43,13 +43,16 @@ public class FruitFactory {
 
         if(timePass > 20.0) {
             typeChances.put("banana", 50);
-            typeChances.put("grape", 50);
+            typeChances.put("grape", 30);
+            typeChances.put("papper", 20);
         } else if(timePass > 10.0) {
             typeChances.put("banana", 30);
-            typeChances.put("grape", 70);
+            typeChances.put("grape", 60);
+            typeChances.put("papper", 10);
         } else {
             typeChances.put("banana", 10);
-            typeChances.put("grape", 90);
+            typeChances.put("grape", 80);
+            typeChances.put("papper", 10);
         }
 
         String type = getRandomType(typeChances);
@@ -61,12 +64,16 @@ public class FruitFactory {
         Fruit fruit;
 
         if (type.equalsIgnoreCase("grape")) {
-            fruit = new Fruit("textures/fruit2.png", 1);
+            fruit = new Grapes();
         } else if (type.equalsIgnoreCase("banana")) {
-            fruit = new Fruit("textures/fruit1.png", 2);
+            fruit = new Banana();
+        }
+        else if(type.equalsIgnoreCase("papper")){
+            fruit = new Papper();
+
         } else {
 
-            fruit = new Fruit("textures/fruit2.png", 1);
+            fruit = new Grapes();
         }
 
 

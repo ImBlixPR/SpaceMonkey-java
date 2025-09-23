@@ -2,6 +2,7 @@ package com.spacemonkey.game;
 
 import com.badlogic.gdx.ApplicationAdapter;
 import com.badlogic.gdx.Gdx;
+import com.spacemonkey.game.Model.FruitSpawnerRunnable;
 
 public class SpaceMonkeyGame extends ApplicationAdapter {
     private Game game;
@@ -10,6 +11,7 @@ public class SpaceMonkeyGame extends ApplicationAdapter {
     public void create() {
         game = new Game();
         game.create();
+
     }
 
     @Override

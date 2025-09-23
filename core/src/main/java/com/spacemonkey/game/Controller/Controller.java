@@ -6,7 +6,7 @@ import com.badlogic.gdx.math.Vector2;
 import com.spacemonkey.game.Model.Ship;
 
 public class Controller {
-    // Dash ability parameters
+
     private static final float DASH_DURATION = 0.3f;
     private static final float DASH_COOLDOWN = 1.5f;
 
@@ -19,10 +19,10 @@ public class Controller {
     private Vector2 dashTargetPosition;
     private float prevCooldownPercentage = 1.0f;
 
-    // Ship reference
+
     private Ship ship;
 
-    // Invulnerability tracking
+
     private boolean invulnerable = false;
     private float invulnerabilityTimer = 0.0f;
 
@@ -125,7 +125,7 @@ public class Controller {
                 if (dashDir.len() > 0.1f) {
                     dashDirection.set(dashDir).nor();
 
-                    // Calculate dash start and end positions
+
                     dashStartPosition.set(ship.getPosition());
 
 
