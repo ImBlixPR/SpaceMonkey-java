@@ -47,9 +47,13 @@ public class Game extends GameSubject {
 
     private GameRenderer renderer;
 
+    private SoundManager soundManager;
+
     private boolean running = false;
     private boolean gameOver = false;
     private boolean firstLaunch = true;
+    private boolean wasDashing = false;
+    private boolean victorySoundPlayed = false;
 
     private double timePass = 0.0;
 
@@ -136,6 +140,8 @@ public class Game extends GameSubject {
         ship = new Ship();
         controller = new Controller(ship);
 
+        soundManager = new SoundManager();
+        this.addObserver(soundManager);
 
         this.hud = new HUD(this.font);
         this.addObserver(this.hud);
@@ -200,6 +206,7 @@ public class Game extends GameSubject {
             fruitFactory = new FruitFactory();
         }
 
+        soundManager.startBGMusic();
         ship.reset();
         gameOver = false;
         collectedFruit = 0;
@@ -279,6 +286,7 @@ public class Game extends GameSubject {
             startScale = 1.05f;
             if (Gdx.input.justTouched()) {
                 running = true;
+                soundManager.playMenuClick();
             }
         }
         batch.draw(startTexture, startPos.x, startPos.y, ui_sizeWidth * startScale, ui_sizeHeight * startScale);
@@ -344,6 +352,10 @@ public class Game extends GameSubject {
         }
 
         if (collectedFruit >= WIN_FRUIT_NUMBER) {
+            if (!victorySoundPlayed) {
+                soundManager.playVictory();
+                victorySoundPlayed = true;
+            }
 
             savePlayerScore();
             float messageWidth = 400;
@@ -375,6 +387,10 @@ public class Game extends GameSubject {
 
 
         drawKeyInstructions();
+        if (controller.isDashing() && !wasDashing) {
+            soundManager.playDash();
+        }
+        wasDashing = controller.isDashing();
         controller.updateDash(delta);
         updateAsteroids(delta);
         updateAsteroids(delta);
@@ -784,6 +800,10 @@ public class Game extends GameSubject {
         }
 
         font.dispose();
+
+        if (soundManager != null) {
+            soundManager.dispose();
+        }
     }
 
     public void clear() {
@@ -791,6 +811,8 @@ public class Game extends GameSubject {
         asteroids.clear();
         fruitPool.clear();
         collectedFruit = 0;
+        victorySoundPlayed = false;
+        wasDashing = false;
     }
 
     public void resize(int width, int height) {
